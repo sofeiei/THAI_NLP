@@ -1,15 +1,25 @@
 import os
+import sys
 import joblib
 from flask import Flask, request, jsonify
 from flask_cors import CORS
+
+# เพิ่ม path ให้ Python มองเห็นไฟล์ในโฟลเดอร์ api/
+CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
+if CURRENT_DIR not in sys.path:
+    sys.path.insert(0, CURRENT_DIR)
+
+# ตอนนี้จะ import ได้โดยตรงไม่ติด Error บน Serverless
 from preprocess import preprocess_text
 
 app = Flask(__name__)
 CORS(app)
 
-CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
-model = joblib.load(os.path.join(CURRENT_DIR, 'model.pkl'))
-vectorizer = joblib.load(os.path.join(CURRENT_DIR, 'vectorizer.pkl'))
+model_path = os.path.join(CURRENT_DIR, 'model.pkl')
+vec_path = os.path.join(CURRENT_DIR, 'vectorizer.pkl')
+
+model = joblib.load(model_path)
+vectorizer = joblib.load(vec_path)
 
 @app.route('/api/predict', methods=['POST'])
 def predict():
