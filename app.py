@@ -1,7 +1,7 @@
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 import joblib
-from preprocess import preprocess_text
+from api.preprocess import preprocess_text
 
 app = Flask(__name__)
 CORS(app) # อนุญาตให้ Next.js เรียกใช้งานได้
