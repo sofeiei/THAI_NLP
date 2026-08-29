@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 
 export default function Home() {
   const [text, setText] = useState<string>("");
@@ -9,6 +9,21 @@ export default function Home() {
   const [newText, setNewText] = useState<string>("");
   const [newLabel, setNewLabel] = useState<string>("abusive");
   const [saveStatus, setSaveStatus] = useState<string>("");
+
+  // เก็บรายการคำที่บันทึกไว้
+  const [customWords, setCustomWords] = useState<Record<string, string>>({});
+
+  // โหลดคำที่เคยบันทึกไว้จาก localStorage เมื่อเปิดเว็บ
+  useEffect(() => {
+    const saved = localStorage.getItem("custom_vocab");
+    if (saved) {
+      try {
+        setCustomWords(JSON.parse(saved));
+      } catch (e) {
+        console.error(e);
+      }
+    }
+  }, []);
 
   const analyzeText = async () => {
     if (!text.trim()) return;
@@ -23,51 +38,64 @@ export default function Home() {
     setLoading(true);
     setResult("");
 
+    // 1. ตรวจสอบในคลังคำที่ผู้ใช้เคยเพิ่มไว้ก่อน
+    const trimmedInput = text.trim();
+    let matchedLabel = "";
+    for (const [word, label] of Object.entries(customWords)) {
+      if (trimmedInput.includes(word)) {
+        matchedLabel = label;
+        break;
+      }
+    }
+
+    if (matchedLabel) {
+      setResult(matchedLabel.toUpperCase());
+      setLoading(false);
+      return;
+    }
+
+    // 2. ถ้าไม่มีในคำที่เพิ่มใหม่ ให้ส่งไปให้ AI Model ทำนาย
     try {
       const res = await fetch("/api/predict", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ comment: text }),
       });
-    const data = await res.json();
-      setResult(data.prediction);
+      const data = await res.json();
+      setResult(data.prediction || data.result || "ERROR");
     } catch (error) {
       setResult("ERROR");
     }
     setLoading(false);
   };
 
-  const saveNewData = async () => {
+  const saveNewData = () => {
     if (!newText.trim()) return;
     setSaveStatus("กำลังบันทึก...");
+
     try {
-      const res = await fetch("/api/add-data", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: newText, label: newLabel }),
-      });
-      if (res.ok) {
-        setSaveStatus("บันทึกเสร็จสิ้น");
-        setNewText("");
-        setTimeout(() => setSaveStatus(""), 4000);
-      } else {
-        setSaveStatus("เกิดข้อผิดพลาด");
-      }
+      const updated = { ...customWords, [newText.trim()]: newLabel };
+      setCustomWords(updated);
+      localStorage.setItem("custom_vocab", JSON.stringify(updated));
+
+      setSaveStatus("บันทึกเสร็จสิ้น");
+      setNewText("");
+      setTimeout(() => setSaveStatus(""), 3000);
     } catch (error) {
-      setSaveStatus("เชื่อมต่อไม่ได้");
+      setSaveStatus("เกิดข้อผิดพลาด");
     }
   };
 
   return (
     <main className="min-h-screen bg-slate-50 py-6 px-4 text-slate-900 flex flex-col items-center gap-6">
-      {/* มือถือ */}
       <div className="w-full max-w-md flex flex-col gap-5">
         {/* Header Section */}
         <div className="text-center py-4">
           <h1 className="text-3xl font-extrabold text-indigo-600 tracking-tight">Thai Shame Guard</h1>
           <p className="text-md text-slate-500 mt-1 font-medium">ตรวจจับข้อความไม่เหมาะสม</p>
         </div>
-        {/* Card 1: วิเคราะห์ข้อความ */}
+
+        {/* Card 1: ตรวจสอบข้อความ */}
         <section className="bg-white p-6 rounded-[2.5rem] shadow-sm border border-slate-100 transition-all">
           <div className="flex items-center gap-2 mb-4 ml-1">
             <h2 className="font-bold text-slate-700">ตรวจสอบข้อความ</h2>
@@ -92,10 +120,9 @@ export default function Home() {
           </button>
 
           {result && (
-            <div className="mt-6 p-5 bg-indigo-50 rounded-[2rem] text-center border border-indigo-100 animate-bounce-short">
-              <p className="text-[10px] font-bold text-indigo-400 uppercase tracking-[0.2em] mb-1"></p>
+            <div className="mt-6 p-5 bg-indigo-50 rounded-[2rem] text-center border border-indigo-100">
               <p className={`text-3xl font-black ${
-                (result === 'ABUSIVE' || result === 'ERROR')? 'text-rose-500' : 
+                (result === 'ABUSIVE' || result === 'ERROR') ? 'text-rose-500' : 
                 result === 'CRITICISM' ? 'text-amber-500' : 'text-emerald-500'
               }`}>
                 {result}
@@ -104,7 +131,7 @@ export default function Home() {
           )}
         </section>
 
-        {/* Card 2: เพิ่มข้อมูล (Data Entry) */}
+        {/* Card 2: เพิ่มคำใหม่ */}
         <section className="bg-white p-6 rounded-[2.5rem] shadow-sm border border-slate-100 mb-8">
           <div className="flex items-center gap-2 mb-4 ml-1">
             <h2 className="font-bold text-slate-700">เพิ่มคำใหม่</h2>
@@ -150,7 +177,6 @@ export default function Home() {
             )}
           </div>
         </section>
-
       </div>
 
       <footer className="mt-auto py-6 text-slate-400 text-[9px] font-bold tracking-[0.3em] uppercase">
