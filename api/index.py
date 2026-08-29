@@ -1,10 +1,9 @@
 import os
 import sys
 
-# 1. บังคับให้ PyThaiNLP เก็บไฟล์แคช/คลังคำใน /tmp (โฟลเดอร์เดียวที่ Vercel ยอมให้เขียนไฟล์)
+# กำหนดโฟลเดอร์แคชให้ PyThaiNLP ทำงานบน Vercel ได้
 os.environ["PYTHAINLP_DATA_DIR"] = "/tmp/pythainlp-data"
 
-# 2. เพิ่ม Path ของโฟลเดอร์ api
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
 if CURRENT_DIR not in sys.path:
     sys.path.insert(0, CURRENT_DIR)
@@ -17,24 +16,27 @@ from preprocess import preprocess_text
 app = Flask(__name__)
 CORS(app)
 
-model_path = os.path.join(CURRENT_DIR, 'model.pkl')
-vec_path = os.path.join(CURRENT_DIR, 'vectorizer.pkl')
-
-model = joblib.load(model_path)
-vectorizer = joblib.load(vec_path)
+model = joblib.load(os.path.join(CURRENT_DIR, 'model.pkl'))
+vectorizer = joblib.load(os.path.join(CURRENT_DIR, 'vectorizer.pkl'))
 
 @app.route('/api/predict', methods=['POST'])
 def predict():
     try:
-        data = request.get_json(force=True)
-        text = data.get('text', '')
+        data = request.get_json(force=True, silent=True) or {}
+        # รองรับทั้งคีย์ comment และ text
+        text = data.get('comment') or data.get('text') or ''
+        
         if not text:
             return jsonify({'error': 'No text provided'}), 400
             
-        cleaned = preprocess_text(text)
+        cleaned = preprocess_text(str(text))
         vec = vectorizer.transform([cleaned])
         pred = model.predict(vec)[0]
         
-        return jsonify({'result': str(pred)})
+        # ส่งกลับทั้ง prediction และ result เพื่อความสมบูรณ์
+        return jsonify({
+            'prediction': str(pred).upper(),
+            'result': str(pred).upper()
+        })
     except Exception as e:
         return jsonify({'error': str(e)}), 500
